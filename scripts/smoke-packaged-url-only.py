@@ -167,7 +167,7 @@ def run(executable: Path, api_key: str) -> dict:
 
 
 if __name__ == "__main__":
-    executable = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "release-browser" / "PenguinGo-Magpie-2.1.2-portable.exe").resolve()
+    executable = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "release-browser" / "PenguinGo-Magpie-2.1.3-portable.exe").resolve()
     secret = os.environ.pop("PENGUIN_MAGPIE_SMOKE_KEY", "")
     if not executable.is_file() or not secret.startswith("ep_"):
         raise SystemExit("Provide an existing packaged EXE and PENGUIN_MAGPIE_SMOKE_KEY in the environment.")

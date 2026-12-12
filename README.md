@@ -4,7 +4,7 @@ Windows 单文件工具，把 Penguin Go MMSP 接口转换成 Magpie 可用的 O
 
 ## 使用
 
-运行 `release-browser/PenguinGo-Magpie-2.1.2-portable.exe`，程序会打开本地管理页面。添加 Penguin Go API Key 后会自动保存在 EXE 同目录的 `PenguinGoMagpie.data\PenguinGoMagpie.settings.json`，并由 Windows DPAPI 加密。放在旧版 EXE 所在目录时，旧的 `PenguinGoMagpie.data` 配置可以继续读取。
+运行 `release-browser/PenguinGo-Magpie-2.1.3-portable.exe`，程序会打开本地管理页面。添加 Penguin Go API Key 后会自动保存在 EXE 同目录的 `PenguinGoMagpie.data\PenguinGoMagpie.settings.json`，并由 Windows DPAPI 加密。放在旧版 EXE 所在目录时，旧的 `PenguinGoMagpie.data` 配置可以继续读取。
 
 选择“读取模型与余额”，确认模型清单可用，再启动本地代理。将“本地代理”页的 Base URL 填到 Magpie 的自定义供应商，协议选择 OpenAI 兼容；API Key 留空即可。代理仅监听本机回环地址。
 
@@ -31,4 +31,4 @@ npm test
 powershell -ExecutionPolicy Bypass -File .\build-browser.ps1
 ```
 
-构建产物为 `release-browser/PenguinGo-Magpie-2.1.2-portable.exe`。发布只需这个 EXE；不需要单独携带 Node.js、Python、Electron、Qt 或额外的运行时文件。管理界面使用电脑现有的默认浏览器。配置里的密钥由 Windows DPAPI 按当前用户加密；把 EXE 给其他人后，对方应添加自己的 API Key，不能直接解密你的账号配置。
+构建产物为 `release-browser/PenguinGo-Magpie-2.1.3-portable.exe`。发布只需这个 EXE；不需要单独携带 Node.js、Python、Electron、Qt 或额外的运行时文件。管理界面使用电脑现有的默认浏览器。配置里的密钥由 Windows DPAPI 按当前用户加密；把 EXE 给其他人后，对方应添加自己的 API Key，不能直接解密你的账号配置。

@@ -6,7 +6,7 @@ $workDirectory = Join-Path $projectRoot 'build\lightweight'
 $rendererDirectory = Join-Path $projectRoot 'src\renderer'
 $iconPath = Join-Path $projectRoot 'src\assets\penguin-magpie.ico'
 $entryPoint = Join-Path $projectRoot 'src\browser_backend.py'
-$exe = Join-Path $outputDirectory 'PenguinGo-Magpie-2.1.2-portable.exe'
+$exe = Join-Path $outputDirectory 'PenguinGo-Magpie-2.1.3-portable.exe'
 
 if (-not (Test-Path -LiteralPath $python)) {
     throw 'Python build environment is missing. Run: py -3.11 -m venv .venv; .venv\Scripts\python -m pip install -r requirements.txt'
@@ -19,7 +19,7 @@ try {
         --clean `
         --onefile `
         --windowed `
-        --name 'PenguinGo-Magpie-2.1.2-portable' `
+        --name 'PenguinGo-Magpie-2.1.3-portable' `
         --distpath $outputDirectory `
         --workpath $workDirectory `
         --specpath $workDirectory `
@@ -57,7 +57,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Packaged configuration check failed with exit code $LASTEXITCODE." }
         $preservedSettings = Join-Path $projectRoot 'release-browser\PenguinGoMagpie.data\PenguinGoMagpie.settings.json'
         if (Test-Path -LiteralPath $preservedSettings) {
-            & $python -c 'import sys; from pathlib import Path; sys.path.insert(0, str(Path.cwd()/"src")); from settings_store import load_settings; p=Path(sys.argv[1]); s=load_settings(p); print("Existing DPAPI configuration validated. Accounts:", len(s["accounts"]))' $preservedSettings
+            & $python (Join-Path $projectRoot 'scripts\verify-settings.py') $preservedSettings
             if ($LASTEXITCODE -ne 0) { throw 'The existing release-browser settings no longer decrypt.' }
         }
     } finally {

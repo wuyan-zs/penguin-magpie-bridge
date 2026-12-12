@@ -3,8 +3,9 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $python = Join-Path $projectRoot '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $python)) { throw 'Run .venv\Scripts\python.exe -m pip install -r requirements.txt first.' }
 
-$testProfile = Join-Path $projectRoot '.browser-preview'
-New-Item -ItemType Directory -Path $testProfile -Force | Out-Null
+$testProfile = Join-Path $env:TEMP "PenguinGoMagpie-preview-$PID"
+if (Test-Path -LiteralPath $testProfile) { throw "Preview profile already exists: $testProfile" }
+New-Item -ItemType Directory -Path $testProfile | Out-Null
 $candidate = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
 $candidate.Start()
 $previewPort = $candidate.LocalEndpoint.Port
@@ -39,4 +40,8 @@ try {
     $env:PENGUIN_MAGPIE_DATA_DIR = $oldData
     $env:PENGUIN_MAGPIE_PROGRAM_DIR = $oldProgram
     $env:PYTHONPATH = $oldPythonPath
+    $resolvedTemp = [System.IO.Path]::GetFullPath($env:TEMP).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
+    $resolvedProfile = [System.IO.Path]::GetFullPath($testProfile)
+    if (-not $resolvedProfile.StartsWith($resolvedTemp, [System.StringComparison]::OrdinalIgnoreCase)) { throw "Refusing to clean a preview profile outside TEMP: $resolvedProfile" }
+    if (Test-Path -LiteralPath $resolvedProfile) { Remove-Item -LiteralPath $resolvedProfile -Recurse -Force }
 }
