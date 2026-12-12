@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="stylesheet" href="/style.css" />
+    <title>Penguin Go → Magpie</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="主导航">
+        <a class="brand" href="#accounts" aria-label="Penguin Go Bridge 首页">
+          <span class="brand-mark"><img src="/penguin-mark.svg" alt="" /></span>
+          <span class="brand-name">penguin<span>bridge</span></span>
+        </a>
+        <div class="workspace-label">工作区</div>
+        <nav class="nav-tabs" role="tablist" aria-label="桥接工具页面">
+          <button class="nav-tab active" type="button" role="tab" id="tab-accounts" aria-selected="true" aria-controls="panel-accounts" data-tab="accounts"><span class="nav-icon">◈</span> 账号总览 <kbd>01</kbd></button>
+          <button class="nav-tab" type="button" role="tab" id="tab-models" aria-selected="false" aria-controls="panel-models" data-tab="models"><span class="nav-icon">◇</span> 模型清单 <kbd>02</kbd></button>
+          <button class="nav-tab" type="button" role="tab" id="tab-proxy" aria-selected="false" aria-controls="panel-proxy" data-tab="proxy"><span class="nav-icon">⌘</span> 本地代理 <kbd>03</kbd></button>
+        </nav>
+        <div class="sidebar-spacer"></div>
+        <div class="side-note"><span class="small-status"></span><div><strong>只在本机运行</strong><small>127.0.0.1 · 本地凭证隔离</small></div></div>
+        <div class="sidebar-footer"><span class="app-badge">PG</span><div><strong>Penguin Go → Magpie</strong><small>轻量本地桥接 · v2.1.2</small></div></div>
+      </aside>
+
+      <main class="main-area">
+        <header class="topbar">
+          <div><p class="eyebrow">本地 AI 接入</p><h1>账户控制台</h1><p class="page-lead">管理 Penguin Go API Key、查看模型和余额，并将服务接入 Magpie。</p></div>
+          <div class="topbar-actions"><button class="button button-quiet" id="refresh-all" type="button"><span aria-hidden="true">⟳</span> 刷新数据</button></div>
+        </header>
+
+        <section class="notice-strip"><span class="notice-symbol">i</span><p><strong>只需 Penguin Go API Key。</strong> 密钥由 Windows DPAPI 加密保存在程序目录；多账号请求按可用余额权重分配。</p><a href="https://go.penguin.ooo/" target="_blank" rel="noreferrer">打开官网 ↗</a></section>
+
+        <section class="stat-grid" aria-label="汇总">
+          <article class="stat-card"><div class="stat-label">已添加账号</div><div class="stat-row"><span class="stat-value" id="stat-accounts">0</span><span class="stat-caption" id="stat-enabled">0 个启用</span></div><span class="stat-spark spark-indigo" aria-hidden="true">↗</span></article>
+          <article class="stat-card"><div class="stat-label">可用模型</div><div class="stat-row"><span class="stat-value" id="stat-models">0</span><span class="stat-caption">个模型 ID</span></div><span class="stat-spark spark-cyan" aria-hidden="true">⌘</span></article>
+          <article class="stat-card"><div class="stat-label">通用余额</div><div class="stat-row"><span class="stat-value money-value" id="stat-general">¥0.00</span><span class="stat-caption">来自 API Key 接口</span></div><span class="stat-spark spark-green" aria-hidden="true">¥</span></article>
+        </section>
+
+        <section class="panel accounts-panel" id="panel-accounts" role="tabpanel" aria-labelledby="tab-accounts" data-panel="accounts">
+          <div class="panel-heading"><div><p class="eyebrow">ACCOUNT VAULT</p><h2>Penguin Go 账号</h2><p class="panel-description">验证 API Key 后自动保存；点击刷新读取各账号模型和通用余额。</p></div><button class="button button-outline" id="refresh-accounts" type="button"><span aria-hidden="true">↻</span> 读取模型和余额</button></div>
+          <form id="account-form" class="add-account-form" autocomplete="off">
+            <label class="input-group name-group"><span>账号名称</span><input id="account-name" name="name" maxlength="48" placeholder="例如：主账号" required /></label>
+            <label class="input-group key-group"><span>Penguin Go API Key</span><div class="password-input"><input id="account-key" name="apiKey" type="password" maxlength="200" placeholder="输入 ep_ 开头的 API Key" required /><button class="icon-button reveal-key" type="button" aria-label="显示或隐藏 API Key" title="显示或隐藏">◉</button></div></label>
+            <button class="button button-primary add-account-button" type="submit"><span aria-hidden="true">＋</span> 验证并添加</button>
+          </form>
+
+          <div class="account-list-heading"><div><h3>已配置账号</h3><span class="muted" id="account-count-label">等待添加账号</span></div><span class="muted">添加后立即保存</span></div>
+          <div class="account-table-wrap"><table class="account-table"><thead><tr><th>账号</th><th>通用余额</th><th>模型</th><th>状态</th><th>操作</th></tr></thead><tbody id="accounts-table-body"><tr class="empty-row"><td colspan="5"><span class="empty-icon">◈</span><strong>还没有添加账号</strong><span>填写 Penguin Go API Key 开始配置多账号桥接</span></td></tr></tbody></table></div>
+          <div class="account-panel-footer"><span><span class="legend-dot dot-green"></span> 配置保存在软件目录的 PenguinGoMagpie.data 文件夹中。</span></div>
+        </section>
+
+        <section class="panel models-panel hidden" id="panel-models" role="tabpanel" aria-labelledby="tab-models" data-panel="models" hidden>
+          <div class="panel-heading"><div><p class="eyebrow">MODEL CATALOG</p><h2>可用模型</h2><p class="panel-description">展示已启用 API Key 返回的模型 ID，用于配置 Magpie 路由。</p></div><button class="button button-outline" data-refresh type="button">⟳ &nbsp;刷新模型</button></div>
+          <div class="model-toolbar"><label class="search-field"><span>⌕</span><input id="model-filter" type="search" placeholder="按名称筛选模型…" /></label><span class="model-result-count" id="model-count">0 个模型</span></div>
+          <div class="model-grid" id="model-grid"><div class="empty-card"><span class="empty-icon">◇</span><strong>模型清单还为空</strong><span>添加账号后点击“读取模型与余额”</span></div></div>
+          <div class="model-footnote">相同模型按 API 返回的可用余额加权分配；余额为零的账号会跳过。余额不可用时按轮询方式分配。</div>
+        </section>
+
+        <section class="panel proxy-panel hidden" id="panel-proxy" role="tabpanel" aria-labelledby="tab-proxy" data-panel="proxy" hidden>
+          <div class="panel-heading"><div><p class="eyebrow">LOCAL OPENAI COMPATIBLE</p><h2>本地代理设置</h2><p class="panel-description">本机地址仅监听 127.0.0.1，可添加到 Magpie 的 OpenAI 兼容供应商中。</p></div><span class="proxy-pill" id="proxy-pill"><span></span> 未运行</span></div>
+          <div class="proxy-layout">
+            <article class="proxy-connection-card"><div class="connection-header"><span class="connection-symbol">↗</span><div><h3>OpenAI 兼容接口</h3><p>Magpie 只需填写这个本机地址，API Key 留空。</p></div></div><label class="input-group"><span>Base URL</span><div class="copy-field"><input id="base-url" readonly value="http://127.0.0.1:38765/v1" /><button class="button button-small" data-copy="base-url" type="button">复制地址</button></div></label><p class="credential-note"><span class="notice-symbol">i</span>代理仅监听本机回环地址，无需在 Magpie 中填写 API Key。仅本机应用可以连接此地址。</p></article>
+            <article class="proxy-run-card"><div class="connection-header"><span class="run-icon">⌘</span><div><h3>服务状态</h3><p>启动后即可将 Magpie 请求转发至可用账号。</p></div></div><div class="port-control"><label class="input-group"><span>本地端口</span><div class="copy-field"><input id="proxy-port" inputmode="numeric" pattern="[0-9]*" maxlength="5" value="38765" /><span class="port-suffix">仅本机可访问</span></div></label><button class="button button-primary proxy-toggle" id="proxy-toggle" type="button">启动代理</button></div><div class="proxy-health"><span class="legend-dot dot-slate" id="proxy-indicator"></span><span id="proxy-help">尚未启动。请先添加账号并读取模型清单。</span></div></article>
+          </div>
+          <div class="howto-panel"><div><p class="eyebrow">两步接入</p><h3>在 Magpie 中添加桥接服务</h3></div><ol><li><span>01</span><div><strong>打开供应商设置</strong><small>选择“自定义供应商” → “OpenAI 兼容”</small></div></li><li><span>02</span><div><strong>只填写 Base URL</strong><small>API Key 留空，模型从 /v1/models 同步</small></div></li></ol></div>
+        </section>
+
+        <footer class="bottom-statusbar"><div class="status-left"><span class="status-lamp" id="status-lamp"></span><span id="status-copy">本地服务就绪</span><span class="footer-divider"></span><span class="muted">接口地址</span><code id="footer-address">http://127.0.0.1:38765/v1</code></div><div class="status-right"><button class="button button-quiet" id="open-data" type="button">打开程序目录</button><button class="button button-quiet" id="exit-app" type="button">退出后台程序</button></div></footer>
+      </main>
+    </div>
+
+    <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
+    <dialog class="confirm-dialog" id="confirm-dialog"><form method="dialog"><p class="eyebrow">账户操作</p><h3 id="confirm-title">确认操作</h3><p id="confirm-message"></p><div class="dialog-actions"><button class="button button-quiet" value="cancel">取消</button><button class="button button-danger" id="confirm-yes" value="ok">确定</button></div></form></dialog>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

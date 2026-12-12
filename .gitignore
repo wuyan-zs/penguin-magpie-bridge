@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+build/
+dist/
+.browser-preview/
+.final-smoke/
+PenguinGoMagpie.data/
+*.spec
+test-output/
+node_modules/
+browser-dist/
+release/
+release-ui/
+release-browser/
+*.log
+.ego-*.mjs

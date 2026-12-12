@@ -1,0 +1,12 @@
+{
+  "name": "penguin-magpie-bridge",
+  "version": "2.1.2",
+  "private": true,
+  "author": "Penguin Go to Magpie Contributors",
+  "description": "Lightweight Penguin Go Magpie bridge with a browser UI",
+  "scripts": {
+    "preview": "powershell -ExecutionPolicy Bypass -File .\\scripts\\preview.ps1",
+    "build": "powershell -ExecutionPolicy Bypass -File .\\build-browser.ps1",
+    "test": ".\\.venv\\Scripts\\python.exe -m unittest test.test_bridge test.test_browser_backend -v"
+  }
+}
