@@ -2,7 +2,7 @@
 
 Windows 单文件工具，把 Penguin Go MMSP 接口转换成 Magpie 可用的 OpenAI Chat Completions 服务。界面使用系统浏览器显示，关闭页面后程序保留在系统托盘。
 
-[下载 Windows x64 单文件版](https://github.com/wuyan-zs/penguin-magpie-bridge/releases/latest)
+[下载 Windows x64 单文件版](https://github.com/wuyan-zs/penguin-magpie-bridge/releases/latest) · [MIT 许可证](LICENSE)
 
 ## 使用
 
