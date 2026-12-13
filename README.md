@@ -2,9 +2,11 @@
 
 Windows 单文件工具，把 Penguin Go MMSP 接口转换成 Magpie 可用的 OpenAI Chat Completions 服务。界面使用系统浏览器显示，关闭页面后程序保留在系统托盘。
 
+[下载 Windows x64 单文件版](https://github.com/wuyan-zs/penguin-magpie-bridge/releases/latest)
+
 ## 使用
 
-运行 `release-browser/PenguinGo-Magpie-2.2.5-portable.exe`，程序会打开本地管理页面。API Key 和多个网页登录账号会自动保存在 EXE 同目录的 `PenguinGoMagpie.data\PenguinGoMagpie.settings.json`，并由 Windows DPAPI 加密。放在旧版 EXE 所在目录时，旧配置可以继续读取；旧版单个网页会话会自动迁移到账号列表中。
+从发布页下载 `PenguinGo-Magpie-2.2.5-portable.exe`，放进可写的文件夹，双击即可打开本地管理页。账号和密钥会由 Windows DPAPI 加密，自动保存在 EXE 同目录的 `PenguinGoMagpie.data\PenguinGoMagpie.settings.json`。升级时把新版 EXE 放回原目录，即可继续使用已保存的账号。
 
 在账号页点击“刷新余额”，确认模型清单可用，再启动本地代理。将“本地代理”页的 Base URL 填到 Magpie 的自定义供应商，协议选择 OpenAI 兼容；API Key 留空即可。代理仅监听本机回环地址。
 
