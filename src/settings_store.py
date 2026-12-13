@@ -98,6 +98,8 @@ def save_settings(
     base_url: str,
     accounts: list[dict[str, Any]] | None = None,
     proxy_port: int = 38765,
+    web_cookie: str | None = None,
+    web_sessions: list[dict[str, Any]] | None = None,
     include_empty_accounts: bool = False,
 ) -> None:
     """Atomically save a selected file; secret values are unreadable outside this Windows user."""
@@ -119,12 +121,40 @@ def save_settings(
         }
         saved_accounts.append(saved)
     payload = {
-        "version": 2,
+        "version": 4,
         "base_url": base_url,
         "proxy_port": proxy_port,
         "bridge_key_dpapi": protect_secret(bridge_key),
         "accounts": saved_accounts,
     }
+    if web_sessions is not None:
+        saved_sessions = []
+        for session in web_sessions:
+            cookie = str(session.get("cookie") or "")
+            saved = {
+                "id": str(session["id"]),
+                "name": str(session.get("name") or "Penguin Go"),
+            }
+            if cookie:
+                saved["cookie_dpapi"] = protect_secret(cookie)
+            saved_sessions.append(saved)
+        if saved_sessions:
+            payload["web_sessions"] = saved_sessions
+    elif web_cookie:
+        payload["web_cookie_dpapi"] = protect_secret(web_cookie)
+    elif web_cookie is None and web_sessions is None:
+        # Preserve the existing web session during unrelated settings writes.
+        try:
+            previous = json.loads(target.read_text(encoding="utf-8"))
+            if isinstance(previous, dict):
+                protected_cookie = previous.get("web_cookie_dpapi")
+                if protected_cookie:
+                    payload["web_cookie_dpapi"] = protected_cookie
+                protected_sessions = previous.get("web_sessions")
+                if isinstance(protected_sessions, list) and protected_sessions:
+                    payload["web_sessions"] = protected_sessions
+        except (OSError, json.JSONDecodeError):
+            pass
     fd, temporary_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
@@ -141,12 +171,12 @@ def save_settings(
         raise
 
 
-def load_settings(path: str | Path) -> dict[str, str]:
+def load_settings(path: str | Path) -> dict[str, Any]:
     """Read and decrypt only the path the user explicitly selected in the UI."""
     source = Path(path).expanduser().resolve()
     try:
         payload: Any = json.loads(source.read_text(encoding="utf-8"))
-        if not isinstance(payload, dict) or payload.get("version") not in {1, 2}:
+        if not isinstance(payload, dict) or payload.get("version") not in {1, 2, 3, 4}:
             raise ValueError("This settings file version is unsupported.")
         base_url = payload.get("base_url")
         if not isinstance(base_url, str) or not base_url.startswith("https://"):
@@ -170,6 +200,7 @@ def load_settings(path: str | Path) -> dict[str, str]:
                     "name": str(account["name"]),
                     "enabled": bool(account.get("enabled", True)),
                     "api_key": api_key,
+                    "web_cookie": unprotect_secret(account["web_cookie_dpapi"]) if account.get("web_cookie_dpapi") else "",
                 })
             api_key = accounts[0]["api_key"] if accounts else ""
         bridge_key = unprotect_secret(payload["bridge_key_dpapi"])
@@ -178,6 +209,21 @@ def load_settings(path: str | Path) -> dict[str, str]:
         proxy_port = payload.get("proxy_port", 38765)
         if not isinstance(proxy_port, int) or isinstance(proxy_port, bool) or not 1 <= proxy_port <= 65535:
             proxy_port = 38765
-        return {"api_key": api_key, "accounts": accounts, "bridge_key": bridge_key, "base_url": base_url, "proxy_port": proxy_port}
+        web_cookie = unprotect_secret(payload["web_cookie_dpapi"]) if payload.get("web_cookie_dpapi") else ""
+        web_sessions = []
+        stored_sessions = payload.get("web_sessions", [])
+        if not isinstance(stored_sessions, list):
+            raise ValueError("The settings file has an invalid web session list.")
+        for index, session in enumerate(stored_sessions):
+            if not isinstance(session, dict):
+                continue
+            web_sessions.append({
+                "id": str(session.get("id") or f"legacy-{index + 1}"),
+                "name": str(session.get("name") or f"网页登录账号 {index + 1}"),
+                "cookie": unprotect_secret(session["cookie_dpapi"]) if session.get("cookie_dpapi") else "",
+            })
+        if web_cookie and not web_sessions:
+            web_sessions.append({"id": "legacy-web-session", "name": "网页登录账号 1", "cookie": web_cookie})
+        return {"api_key": api_key, "accounts": accounts, "bridge_key": bridge_key, "base_url": base_url, "proxy_port": proxy_port, "web_cookie": web_cookie, "web_sessions": web_sessions}
     except (KeyError, TypeError, json.JSONDecodeError, UnicodeDecodeError) as error:
         raise ValueError("The selected file is not a valid Penguin Magpie Bridge settings file.") from error

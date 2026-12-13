@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import http.cookiejar
+from http.cookies import SimpleCookie
 import queue
 import random
 import secrets
@@ -22,7 +24,163 @@ DEFAULT_BASE_URL = "https://go.penguin.ooo/api/v1"
 MAX_BODY_BYTES = 4 * 1024 * 1024
 _STREAM_END = object()
 BALANCE_URL = "https://go.penguin.ooo/api/me/by-key"
+SESSION_BALANCE_URL = "https://go.penguin.ooo/api/me/balance"
+SESSION_STATUS_URL = "https://go.penguin.ooo/api/me/shell"
+LOGIN_COMPLETE_URL = "https://go.penguin.ooo/api/session"
+DAILY_CHECKIN_URL = "https://go.penguin.ooo/api/me/daily-checkin"
+WEB_SESSION_REFRESH_SECONDS = 300
 BALANCE_CACHE_SECONDS = 60
+
+
+def fetch_penguin_web_session(web_cookie: str, *, timeout: int = 15) -> dict[str, Any]:
+    """Fetch the logged-in browser session and private balances using its Cookie header."""
+    cookie = web_cookie.strip()
+    if not cookie or len(cookie) > 32_768 or "\r" in cookie or "\n" in cookie:
+        raise ValueError("网页登录会话 Cookie 无效。")
+    jar = _penguin_cookie_jar(cookie)
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    headers = {"Accept": "application/json", "Cache-Control": "no-cache"}
+    session_request = urllib.request.Request(LOGIN_COMPLETE_URL, headers=headers)
+    try:
+        with opener.open(session_request, timeout=timeout) as response:
+            session = json.loads(response.read(256 * 1024))
+        user = session.get("user") if isinstance(session, dict) else None
+        user_id = user.get("id") if isinstance(user, dict) else None
+        if user_id is None:
+            raise RuntimeError("Penguin Go 网页登录会话已失效，请重新登录。")
+        username = str(user.get("username") or user.get("displayName") or "").strip()
+        if not username:
+            raise RuntimeError("Penguin Go 没有返回账号名称，无法安全添加到网页登录列表。")
+        balance_request = urllib.request.Request(SESSION_BALANCE_URL, headers=headers)
+        with opener.open(balance_request, timeout=timeout) as response:
+            balance = json.loads(response.read(256 * 1024))
+        if not isinstance(balance, dict) or balance.get("userId") != user_id:
+            raise RuntimeError("余额响应与登录会话账号不匹配。")
+        google_units = balance.get("googleCreditUnits")
+        if not isinstance(google_units, str) or not google_units.lstrip("-").isdigit():
+            raise RuntimeError("Penguin Go 没有返回有效的 Gemini 专用额度。")
+        shell_request = urllib.request.Request(SESSION_STATUS_URL, headers=headers)
+        with opener.open(shell_request, timeout=timeout) as response:
+            shell = json.loads(response.read(256 * 1024))
+        if not isinstance(shell, dict) or shell.get("userId") != user_id:
+            raise RuntimeError("登录会话状态响应与账号不匹配。")
+        checkin = shell.get("dailyCheckin") if isinstance(shell.get("dailyCheckin"), dict) else {}
+        rotated_cookie = _cookie_header(jar)
+        return {
+            "user_id": user_id,
+            "username": username,
+            "google_credit": str(Decimal(google_units) / Decimal(1_000_000_000_000)),
+            "general_balance": str(Decimal(str(balance.get("accountUnits", "0"))) / Decimal(1_000_000_000_000)),
+            "checkin_date": str(checkin.get("date") or ""),
+            "checked_in_today": bool(checkin.get("claimedToday")) if isinstance(checkin.get("claimedToday"), bool) else None,
+            "last_checked_at": time.time(),
+            "error": None,
+            "cookie": rotated_cookie or cookie,
+        }
+    except urllib.error.HTTPError as error:
+        if error.code in {401, 403}:
+            raise RuntimeError("Penguin Go 登录已过期或 Cookie 无效，请重新登录。") from None
+        raise RuntimeError(f"Penguin Go 网页余额接口返回 HTTP {error.code}。") from None
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
+        raise RuntimeError("无法连接 Penguin Go 网页会话接口。") from error
+
+
+def _penguin_cookie_jar(cookie: str) -> http.cookiejar.CookieJar:
+    jar = http.cookiejar.CookieJar()
+    parsed_cookie = SimpleCookie()
+    try:
+        parsed_cookie.load(cookie)
+    except Exception as error:
+        raise ValueError("网页登录会话 Cookie 格式无效。") from error
+    if not parsed_cookie:
+        raise ValueError("网页登录会话 Cookie 格式无效。")
+    cookie_host = urlsplit(LOGIN_COMPLETE_URL).hostname or "go.penguin.ooo"
+    for name, morsel in parsed_cookie.items():
+        jar.set_cookie(http.cookiejar.Cookie(
+            version=0,
+            name=name,
+            value=morsel.value,
+            port=None,
+            port_specified=False,
+            domain=cookie_host,
+            domain_specified=False,
+            domain_initial_dot=False,
+            path="/",
+            path_specified=True,
+            secure=urlsplit(LOGIN_COMPLETE_URL).scheme == "https",
+            expires=None,
+            discard=True,
+            comment=None,
+            comment_url=None,
+            rest={"HttpOnly": None},
+            rfc2109=False,
+        ))
+    return jar
+
+
+def _cookie_header(jar: http.cookiejar.CookieJar) -> str:
+    cookie_host = urlsplit(LOGIN_COMPLETE_URL).hostname or "go.penguin.ooo"
+    return "; ".join(
+        f"{item.name}={item.value}"
+        for item in jar
+        if (cookie_host == item.domain.lstrip(".") or cookie_host.endswith("." + item.domain.lstrip(".")))
+        and item.value is not None
+    )
+
+
+def claim_penguin_daily_checkin(web_cookie: str, *, timeout: int = 15) -> dict[str, Any]:
+    """Claim today's web check-in once, after verifying the logged-in session and CSRF token."""
+    cookie = web_cookie.strip()
+    if not cookie or len(cookie) > 32_768 or "\r" in cookie or "\n" in cookie:
+        raise ValueError("网页登录会话 Cookie 无效。")
+    jar = _penguin_cookie_jar(cookie)
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    headers = {"Accept": "application/json", "Cache-Control": "no-cache"}
+    try:
+        with opener.open(urllib.request.Request(LOGIN_COMPLETE_URL, headers=headers), timeout=timeout) as response:
+            session = json.loads(response.read(256 * 1024))
+        user = session.get("user") if isinstance(session, dict) else None
+        user_id = user.get("id") if isinstance(user, dict) else None
+        csrf_token = session.get("csrfToken") if isinstance(session, dict) else None
+        if user_id is None or not isinstance(csrf_token, str) or not csrf_token:
+            raise RuntimeError("Penguin Go 登录已失效或缺少签到验证信息，请重新登录。")
+        with opener.open(urllib.request.Request(SESSION_STATUS_URL, headers=headers), timeout=timeout) as response:
+            shell = json.loads(response.read(256 * 1024))
+        if not isinstance(shell, dict) or shell.get("userId") != user_id:
+            raise RuntimeError("登录会话状态与当前账号不匹配，未发送签到请求。")
+        daily = shell.get("dailyCheckin") if isinstance(shell.get("dailyCheckin"), dict) else {}
+        claimed = daily.get("claimedToday")
+        if claimed is True:
+            refreshed = fetch_penguin_web_session(_cookie_header(jar) or cookie, timeout=timeout)
+            return {"already_checked_in": True, "session": refreshed}
+        if claimed is not False:
+            raise RuntimeError("无法确认今日签到状态，为避免重复操作，没有发送签到请求。")
+        request = urllib.request.Request(
+            DAILY_CHECKIN_URL,
+            data=b"{}",
+            headers={**headers, "Content-Type": "application/json", "X-CSRF-Token": csrf_token},
+            method="POST",
+        )
+        checkin_response: dict[str, Any] = {}
+        with opener.open(request, timeout=timeout) as response:
+            response_payload = response.read(256 * 1024)
+            if response_payload:
+                parsed_response = json.loads(response_payload)
+                if isinstance(parsed_response, dict):
+                    checkin_response = parsed_response
+        refreshed = fetch_penguin_web_session(_cookie_header(jar) or cookie, timeout=timeout)
+        if refreshed.get("user_id") != user_id:
+            raise RuntimeError("签到后返回的登录账号不匹配。")
+        if refreshed.get("checked_in_today") is not True:
+            raise RuntimeError("签到请求已发送，但 Penguin Go 尚未确认签到状态；请先刷新状态，不要重复点击。")
+        refreshed["checkin_result"] = checkin_response
+        return {"already_checked_in": False, "session": refreshed}
+    except urllib.error.HTTPError as error:
+        if error.code in {401, 403}:
+            raise RuntimeError("Penguin Go 登录已过期，或签到请求未通过网站验证；请重新登录后再试。") from None
+        raise RuntimeError(f"Penguin Go 签到接口返回 HTTP {error.code}，请刷新状态后再试。") from None
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
+        raise RuntimeError("无法连接 Penguin Go 签到接口。") from error
 
 
 @dataclass
@@ -890,6 +1048,7 @@ def create_management_server(
     proxy_port: int = 38765,
     client_token: str,
     on_exit: Callable[[], None] | None = None,
+    web_session: Any = None,
 ) -> ThreadingHTTPServer:
     """Serve a localhost-only control API and an origin check for the browser UI."""
     class Handler(BaseHTTPRequestHandler):
@@ -912,12 +1071,14 @@ def create_management_server(
         def _persist(self) -> None:
             from settings_store import save_settings
 
+            web_session = getattr(self.server, "web_session", None)
             save_settings(
                 settings_path,
                 bridge_key=bridge_key,
                 base_url=DEFAULT_BASE_URL,
                 accounts=service.account_settings(),
                 proxy_port=self.server.proxy_port,
+                web_sessions=web_session.persisted_sessions() if web_session is not None else None,
                 include_empty_accounts=True,
             )
 
@@ -1003,11 +1164,13 @@ def create_management_server(
                 return
             route = urlsplit(self.path).path
             if route == "/api/status":
+                web_session = getattr(self.server, "web_session", None)
                 self._json(200, {
                     "accounts": service.account_snapshot(),
                     "models": service.model_snapshot(),
                     "proxyPort": self.server.proxy_port,
                     "proxyRunning": self.server.app_proxy is not None,
+                    "webSession": web_session.status() if web_session is not None else {"sessions": []},
                 })
             elif route == "/health":
                 origin = self.headers.get("Origin")
@@ -1022,6 +1185,9 @@ def create_management_server(
                 self._json(200, {"models": service.model_snapshot()})
             elif route == "/api/accounts/settings":
                 self._json(403, {"error": "Account secrets are intentionally unavailable to the renderer."})
+            elif route == "/api/web-session":
+                web_session = getattr(self.server, "web_session", None)
+                self._json(200, web_session.status() if web_session is not None else {"sessions": []})
             elif route == "/" or route in {"/index.html", "/app.js", "/style.css", "/penguin-mark.svg"}:
                 relative = "index.html" if route == "/" else route.lstrip("/")
                 if not self._read_static(relative):
@@ -1050,6 +1216,38 @@ def create_management_server(
                     models = service.refresh_models(account_id)
                     accounts = service.refresh_balances(force=True)
                     self._json(200, {"accounts": accounts, "models": models})
+                elif route == "/api/web-session/login":
+                    if getattr(self.server, "web_session", None) is None:
+                        raise RequestError("网页登录服务尚未就绪。", 503)
+                    data = self._body()
+                    self._json(202, self.server.web_session.start_login(str(data.get("sessionId") or "") or None))
+                elif route == "/api/web-session/refresh":
+                    if getattr(self.server, "web_session", None) is None:
+                        raise RequestError("网页登录服务尚未就绪。", 503)
+                    data = self._body()
+                    session_id = str(data.get("sessionId") or "")
+                    if data.get("wait") is True:
+                        self._json(200, self.server.web_session.refresh(session_id))
+                    else:
+                        self._json(202, self.server.web_session.refresh_async(session_id))
+                elif route == "/api/web-session/checkin":
+                    if getattr(self.server, "web_session", None) is None:
+                        raise RequestError("网页登录服务尚未就绪。", 503)
+                    data = self._body()
+                    result = self.server.web_session.claim_checkin(str(data.get("sessionId") or ""))
+                    self._json(200, result)
+                elif route == "/api/web-session/cancel":
+                    if getattr(self.server, "web_session", None) is None:
+                        raise RequestError("网页登录服务尚未就绪。", 503)
+                    data = self._body()
+                    self._json(200, self.server.web_session.cancel_login(str(data.get("sessionId") or "")))
+                elif route == "/api/web-session/disconnect":
+                    if getattr(self.server, "web_session", None) is None:
+                        raise RequestError("网页登录服务尚未就绪。", 503)
+                    data = self._body()
+                    result = self.server.web_session.disconnect(str(data.get("sessionId") or ""))
+                    self._persist()
+                    self._json(200, result)
                 elif route == "/api/proxy/start":
                     data = self._body()
                     if not service.model_snapshot():
@@ -1101,6 +1299,8 @@ def create_management_server(
                     self._json(404, {"error": "Route not found."})
             except RequestError as error:
                 self._json(error.status, {"error": str(error)})
+            except ValueError as error:
+                self._json(400, {"error": str(error)})
             except Exception as error:
                 self._json(502, {"error": str(error) if not isinstance(error, (KeyError, ValueError)) else str(error)})
 
@@ -1144,4 +1344,5 @@ def create_management_server(
     server.app_proxy = None
     server.program_directory = program_directory
     server.on_exit = on_exit
+    server.web_session = web_session
     return server

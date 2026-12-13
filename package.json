@@ -1,6 +1,6 @@
 {
   "name": "penguin-magpie-bridge",
-  "version": "2.1.3",
+  "version": "2.2.5",
   "private": true,
   "author": "Penguin Go to Magpie Contributors",
   "description": "Lightweight Penguin Go Magpie bridge with a browser UI",

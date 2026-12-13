@@ -15,6 +15,7 @@ from typing import Sequence
 
 from bridge import Account, DEFAULT_BASE_URL, BridgeService, create_management_server, new_bridge_key
 from settings_store import load_settings, save_settings
+from web_session import PenguinWebSession
 
 
 def data_paths() -> tuple[Path, Path, Path]:
@@ -204,15 +205,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         bridge_key = settings["bridge_key"]
         saved_accounts = settings["accounts"]
         proxy_port = settings["proxy_port"]
+        web_cookie = settings.get("web_cookie", "")
+        web_sessions = settings.get("web_sessions") or ([{"id": "legacy-web-session", "name": "网页登录账号 1", "cookie": web_cookie}] if web_cookie else [])
     else:
         bridge_key = new_bridge_key()
         saved_accounts = []
         proxy_port = 38765
+        web_cookie = ""
+        web_sessions = []
 
     accounts = [Account(account["id"], account["name"], account["api_key"], enabled=bool(account.get("enabled", True))) for account in saved_accounts]
     service = BridgeService("", bridge_key, accounts=accounts)
     if not settings_path.is_file():
         save_settings(settings_path, bridge_key=bridge_key, base_url=DEFAULT_BASE_URL, accounts=[], proxy_port=proxy_port, include_empty_accounts=True)
+    if args.check:
+        for asset in ("index.html", "app.js", "style.css", "penguin-mark.svg"):
+            if not (renderer_path / asset).is_file():
+                raise FileNotFoundError(f"管理页面文件缺失：{asset}")
+        return 0
 
     server = create_management_server(
         service,
@@ -224,9 +234,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         proxy_port=proxy_port,
         client_token=os.environ.get("PENGUIN_MAGPIE_CLIENT_TOKEN", "") or os.urandom(32).hex(),
     )
-    if args.check:
-        server.server_close()
-        return 0
+
+    def persist_web_sessions(sessions: list[dict[str, str]]) -> None:
+        save_settings(
+            settings_path,
+            bridge_key=bridge_key,
+            base_url=DEFAULT_BASE_URL,
+            accounts=service.account_settings(),
+            proxy_port=server.proxy_port,
+            web_sessions=sessions,
+            include_empty_accounts=True,
+        )
+
+    server.web_sessions = web_sessions
+    server.web_session = PenguinWebSession(web_sessions, persist_web_sessions)
 
     url = f"http://127.0.0.1:{server.server_port}/"
     stop = threading.Event()
@@ -258,6 +279,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if not server_thread.is_alive():
                 raise RuntimeError("本地管理服务意外退出。")
     finally:
+        server.web_session.close()
         proxy = getattr(server, "app_proxy", None)
         if proxy is not None:
             server.app_proxy = None

@@ -6,7 +6,7 @@ $workDirectory = Join-Path $projectRoot 'build\lightweight'
 $rendererDirectory = Join-Path $projectRoot 'src\renderer'
 $iconPath = Join-Path $projectRoot 'src\assets\penguin-magpie.ico'
 $entryPoint = Join-Path $projectRoot 'src\browser_backend.py'
-$exe = Join-Path $outputDirectory 'PenguinGo-Magpie-2.1.3-portable.exe'
+$exe = Join-Path $outputDirectory 'PenguinGo-Magpie-2.2.5-portable.exe'
 
 if (-not (Test-Path -LiteralPath $python)) {
     throw 'Python build environment is missing. Run: py -3.11 -m venv .venv; .venv\Scripts\python -m pip install -r requirements.txt'
@@ -19,7 +19,7 @@ try {
         --clean `
         --onefile `
         --windowed `
-        --name 'PenguinGo-Magpie-2.1.3-portable' `
+        --name 'PenguinGo-Magpie-2.2.5-portable' `
         --distpath $outputDirectory `
         --workpath $workDirectory `
         --specpath $workDirectory `
@@ -53,8 +53,8 @@ try {
     try {
         $env:PENGUIN_MAGPIE_DATA_DIR = $probeDirectory
         $env:PENGUIN_MAGPIE_PROGRAM_DIR = $probeDirectory
-        & $exe --check --no-browser
-        if ($LASTEXITCODE -ne 0) { throw "Packaged configuration check failed with exit code $LASTEXITCODE." }
+        $check = Start-Process -FilePath $exe -ArgumentList '--check', '--no-browser' -PassThru -Wait -WindowStyle Hidden
+        if ($check.ExitCode -ne 0) { throw "Packaged configuration check failed with exit code $($check.ExitCode)." }
         $preservedSettings = Join-Path $projectRoot 'release-browser\PenguinGoMagpie.data\PenguinGoMagpie.settings.json'
         if (Test-Path -LiteralPath $preservedSettings) {
             & $python (Join-Path $projectRoot 'scripts\verify-settings.py') $preservedSettings

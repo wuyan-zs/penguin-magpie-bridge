@@ -299,14 +299,38 @@ class SettingsTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "selected settings.json"
             expected_bridge_key = new_bridge_key()
-            save_settings(path, api_key="fresh-upstream-secret", bridge_key=expected_bridge_key, base_url="https://go.penguin.ooo/api/v1")
+            expected_cookie = "browser-session-cookie-secret"
+            save_settings(path, api_key="fresh-upstream-secret", bridge_key=expected_bridge_key, base_url="https://go.penguin.ooo/api/v1", web_cookie=expected_cookie)
             raw = path.read_text(encoding="utf-8")
             self.assertNotIn("fresh-upstream-secret", raw)
+            self.assertNotIn(expected_cookie, raw)
             settings = load_settings(path)
             self.assertEqual(settings["api_key"], "fresh-upstream-secret")
             self.assertEqual(settings["accounts"][0]["api_key"], "fresh-upstream-secret")
             self.assertEqual(settings["bridge_key"], expected_bridge_key)
             self.assertEqual(settings["base_url"], "https://go.penguin.ooo/api/v1")
+            self.assertEqual(settings["web_cookie"], expected_cookie)
+            self.assertEqual(settings["web_sessions"][0]["cookie"], expected_cookie)
+
+    def test_save_load_round_trips_multiple_web_sessions_encrypted(self) -> None:
+        import os
+
+        if os.name != "nt":
+            self.skipTest("DPAPI persistence is Windows-specific.")
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "multi web sessions.json"
+            sessions = [
+                {"id": "one", "name": "主账号", "cookie": "first-session-secret"},
+                {"id": "two", "name": "备用账号", "cookie": "second-session-secret"},
+            ]
+            save_settings(path, bridge_key=new_bridge_key(), base_url="https://go.penguin.ooo/api/v1", web_sessions=sessions, include_empty_accounts=True)
+            raw = path.read_text(encoding="utf-8")
+            self.assertNotIn("first-session-secret", raw)
+            self.assertNotIn("second-session-secret", raw)
+            loaded = load_settings(path)
+            self.assertEqual(loaded["web_sessions"], sessions)
 
     def test_loader_migrates_version_one_settings_to_one_account(self) -> None:
         import os

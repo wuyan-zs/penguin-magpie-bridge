@@ -103,7 +103,9 @@ def run(executable: Path, api_key: str) -> dict:
             model_ids = [item.get("id") for item in json.loads(models_data).get("data", [])]
             if models_status != 200 or not model_ids:
                 raise RuntimeError("The no-key local models endpoint did not return models.")
-            model = next((item for item in model_ids if "flash" in item.lower()), model_ids[0])
+            model = next((item for item in model_ids if item.lower() == "deepseek-flash"), None)
+            if model is None:
+                model = next((item for item in model_ids if "flash" in item.lower() and "image" not in item.lower() and "tts" not in item.lower()), model_ids[0])
             chat_body = {
                 "model": model,
                 "messages": [{"role": "user", "content": "请只回复：测试成功"}],
@@ -167,7 +169,7 @@ def run(executable: Path, api_key: str) -> dict:
 
 
 if __name__ == "__main__":
-    executable = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "release-browser" / "PenguinGo-Magpie-2.1.3-portable.exe").resolve()
+    executable = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "release-browser" / "PenguinGo-Magpie-2.2.5-portable.exe").resolve()
     secret = os.environ.pop("PENGUIN_MAGPIE_SMOKE_KEY", "")
     if not executable.is_file() or not secret.startswith("ep_"):
         raise SystemExit("Provide an existing packaged EXE and PENGUIN_MAGPIE_SMOKE_KEY in the environment.")
